@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">刷题 UI</string>
+
+    <!-- 通用控件与无障碍 -->
+    <string name="cd_back">返回</string>
+    <string name="cd_settings">设置</string>
+    <string name="cd_subject_long_press">长按管理题库</string>
+    <string name="cd_open_answer_sheet">打开答题卡</string>
+    <string name="cd_close_answer_sheet">关闭答题卡</string>
+    <string name="cd_progress">第 %1$d 题，共 %2$d 题</string>
+    <string name="cd_answer_stats">答对 %1$d 题，答错 %2$d 题</string>
+
+    <!-- 刷题页顶栏 -->
+    <string name="mode_answer_full">答题模式</string>
+    <string name="mode_recite_full">背题模式</string>
+    <string name="mode_answer_short">答题</string>
+    <string name="mode_recite_short">背题</string>
+
+    <!-- 题型 -->
+    <string name="question_type_single">单选题</string>
+    <string name="question_type_multiple">多选题</string>
+    <string name="question_type_judge">判断题</string>
+    <string name="question_type_fill_blank">填空题</string>
+    <string name="question_type_single_short">单选</string>
+    <string name="question_type_multiple_short">多选</string>
+    <string name="question_type_judge_short">判断</string>
+    <string name="question_type_fill_blank_short">填空</string>
+
+    <!-- 刷题页与详解 -->
+    <string name="confirm_answer">确认答案</string>
+    <string name="fill_blank_hint">请输入答案</string>
+    <string name="next_question">下一题</string>
+    <string name="continue_action">继续</string>
+    <string name="save_analysis">保存解析</string>
+    <string name="ai_analysis_title">AI 解析</string>
+    <string name="analysis_generating">解析生成中…</string>
+    <string name="analysis_failed">解析生成失败</string>
+    <string name="analysis_continuing">正在继续…</string>
+    <string name="answer_correct_feedback">回答正确</string>
+    <string name="quiz_topbar_title">刷题</string>
+    <string name="finish_quiz">完成</string>
+    <string name="finish_practice">完成练习</string>
+    <string name="analysis_saved">已保存至 analysis.md</string>
+    <string name="favorite">收藏</string>
+    <string name="favorite_selected">已收藏</string>
+    <string name="correction_mode_hint">纠错模式：提交答案后将覆盖题库原答案</string>
+    <string name="cancel_correction">取消纠错</string>
+    <string name="confirm_override_title">确认覆盖题库答案？</string>
+    <string name="confirm_override_message">将把本题题库答案覆盖为：%1$s。\n确认后写入题库 answer 列，并按新答案重新计算本题结果。</string>
+    <string name="confirm_override_ok">确定覆盖</string>
+    <string name="home_bank_version_label">题库版本 %1$s</string>
+    <string name="home_bank_version_unknown">未知</string>
+    <string name="exam_score_line">模拟考试得分 %1$d / %2$d · %3$s</string>
+    <string name="exam_passed">合格</string>
+    <string name="exam_failed">不合格</string>
+    <string name="wrong_breakdown_line">单选/判断 %1$d · 多选 %2$d · 填空 %3$d</string>
+    <string name="statistics_title">学习统计</string>
+    <string name="statistics_subtitle">当前科目学习概况</string>
+    <string name="statistics_completion">完成率</string>
+    <string name="statistics_total_questions">题库总题量</string>
+    <string name="statistics_done">已练题数</string>
+    <string name="statistics_wrong">错题数</string>
+    <string name="statistics_remaining">剩余题量</string>
+    <string name="statistics_ai_calls">AI 解析调用次数</string>
+    <string name="statistics_question_unit">%1$d 道</string>
+    <string name="statistics_times_unit">%1$d 次</string>
+    <string name="statistics_hint">题量、完成率和错题数由学习进度实时计算；调用次数仅统计成功返回的 AI 解析。</string>
+    <string name="loading_app">正在加载题库…</string>
+    <string name="loading_quiz">正在准备题目…</string>
+    <string name="error_title">加载失败</string>
+    <string name="generic_error_message">发生未知错误，请重试。</string>
+    <string name="retry">重试</string>
+    <string name="dialog_ok">确定</string>
+    <string name="dialog_cancel">取消</string>
+    <string name="dialog_ack">知道了</string>
+    <string name="api_key_dialog_title">配置 API Key</string>
+    <string name="api_key_default_prompt">请输入您的 API Key</string>
+    <string name="api_key_label">API Key</string>
+    <string name="api_key_privacy">密钥会经 Fernet 加密后保存在本机用户库中，不会写入题库资产或日志。</string>
+    <string name="settings_screen_title">设置</string>
+    <string name="settings_bank_section">题库</string>
+    <string name="settings_bank_current">当前题库</string>
+    <string name="settings_bank_builtin">内置题库</string>
+    <string name="settings_bank_imported">已导入题库</string>
+    <string name="settings_bank_version">题库版本 %1$s</string>
+    <string name="settings_bank_summary">%1$d 个科目 · %2$d 道题</string>
+    <string name="settings_import_bank">导入题库（database.db）</string>
+    <string name="settings_import_hint">导入会替换当前题库并清除全部学习进度；API 配置保留。请选择有效的 database.db 文件。</string>
+    <string name="settings_ai_section">AI 服务配置</string>
+    <string name="settings_api_key_label">API Key</string>
+    <string name="settings_api_key_configured">已配置；留空则保持不变</string>
+    <string name="settings_api_key_not_configured">未配置；输入新的 API Key</string>
+    <string name="settings_service_url_label">服务 URL</string>
+    <string name="settings_prompt_hint_label">大模型提示词（hint）</string>
+    <string name="settings_prompt_hint_placeholder">可留空；例如：请用更简洁的语言解释每个选项。</string>
+    <string name="settings_prompt_hint_help">保存后原样插入系统提示词“并给出解题思路。”与“使用Markdown格式输出”之间；留空则不加额外提示，首尾空白会被去除。</string>
+    <string name="settings_current_model">当前模型：%1$s</string>
+    <string name="settings_save_ai">保存 AI 配置</string>
+    <string name="settings_fetch_models">拉取可用模型</string>
+    <string name="settings_models_title">可用模型</string>
+    <string name="settings_models_hint">填写 API Key 与 URL 后点击“拉取可用模型”，再点击模型进行选择。</string>
+    <string name="settings_data_section">数据管理</string>
+    <string name="settings_export_user_data">导出用户数据</string>
+    <string name="settings_import_user_data">导入用户数据</string>
+    <string name="settings_user_data_hint">导出学习进度、错题、收藏与隐藏状态为 JSON（不含 API Key 等 AI 配置）；导入会覆盖当前学习数据。</string>
+    <string name="settings_import_user_confirm_title">确认导入用户数据？</string>
+    <string name="settings_import_user_confirm_message">导入将覆盖当前学习进度、错题、收藏与隐藏题库设置；AI 配置保持不变。</string>
+    <string name="settings_import_user_confirm_ok">确认导入</string>
+    <string name="settings_clear_all">清除所有数据</string>
+    <string name="settings_clear_hint">清除学习进度、错题、AI 配置、已导入题库和解析文件，恢复内置题库；不可撤销。</string>
+    <string name="settings_clear_confirm_title">确认清除所有数据？</string>
+    <string name="settings_clear_confirm_message">此操作会删除全部用户进度、API Key 配置、已导入题库与 AI 解析文件，并恢复内置题库，且不可恢复。</string>
+    <string name="settings_clear_confirm_ok">清除</string>
+    <string name="settings_version">应用版本 %1$s</string>
+    <string name="settings_about_section">关于</string>
+    <string name="settings_about_row_title">关于本应用</string>
+    <string name="settings_about_row_desc">应用版本 %1$s</string>
+    <string name="answer_prefix">答案</string>
+    <string name="you_selected">您选择</string>
+    <string name="answer_with_value">答案：%1$s</string>
+    <string name="common_wrong_answer">常见错误选项：%1$s</string>
+    <string name="question_explanation">试题详解</string>
+    <string name="report">报错</string>
+    <string name="official_interpretation">官方解读：</string>
+    <string name="generate_explanation">生成解析</string>
+    <string name="new_question">新题</string>
+    <string name="progress_fraction">%1$d/%2$d</string>
+    <string name="percentage">%1$d%%</string>
+
+    <!-- 练习结果页 -->
+    <string name="practice_result_title">本次练习情况</string>
+    <string name="sync_data">同步数据</string>
+    <string name="current_accuracy">本次正确率</string>
+    <string name="practice_time">练习时间</string>
+    <string name="my_wrong_questions">我的错题</string>
+    <string name="answered_count">本次答题数</string>
+    <string name="review_wrong">回顾错题</string>
+    <string name="return_to_library">返回题库</string>
+    <string name="cumulative_practice">累计答题</string>
+    <string name="practiced_label">已练题</string>
+    <string name="error_rate_label">错误率</string>
+
+    <!-- 首页：题库选择 -->
+    <string name="home_title">选择题库</string>
+    <string name="home_subject_count">共 %1$d 个科目 · 选择科目开始刷题</string>
+    <string name="subject_question_count">%1$d 道题</string>
+    <string name="home_empty_title">暂无可用题库</string>
+    <string name="home_empty_description">请先添加或导入科目题库</string>
+    <string name="about_title">关于</string>
+    <string name="about_app_name">刷题</string>
+    <string name="about_app_description">本地离线刷题 · 学习数据仅保存在本机</string>
+    <string name="about_app_icon_desc">应用图标</string>
+    <string name="about_website_label">官方网站</string>
+    <string name="about_website_placeholder">待补充（官方网站占位符）</string>
+    <string name="about_donation_title">赞赏码</string>
+    <string name="about_donation_placeholder">赞赏码占位</string>
+    <string name="about_donation_help">请在此处放置您的收款码或赞赏码</string>
+    <string name="home_long_press_hint">长按题库可隐藏或删除</string>
+    <string name="home_hidden_toggle">已隐藏题库（%1$d）· 点击查看</string>
+    <string name="home_hidden_toggle_collapse">收起已隐藏题库</string>
+    <string name="subject_menu_hide">隐藏题库</string>
+    <string name="subject_menu_unhide">取消隐藏</string>
+    <string name="subject_menu_delete">删除题库</string>
+    <string name="subject_question_count_hidden">%1$d 道题 · 已隐藏</string>
+    <string name="subject_delete_confirm_title">确认删除题库？</string>
+    <string name="subject_delete_confirm_message">将从当前题库中删除“%1$s”的题目及学习进度、收藏记录，删除后无法恢复。</string>
+    <string name="subject_delete_confirm_ok">删除</string>
+
+    <!-- 功能选择页：刷题模式 -->
+    <string name="mode_page_heading">选择刷题模式</string>
+    <string name="mode_sequential_title">顺序刷题</string>
+    <string name="mode_sequential_desc">按题库顺序依次练习</string>
+    <string name="mode_random_title">乱序刷题</string>
+    <string name="mode_random_desc">随机打乱题目顺序</string>
+    <string name="mode_wrong_title">错题集</string>
+    <string name="mode_wrong_desc">集中复习已答错的题目</string>
+    <string name="mode_favorite_title">收藏题库</string>
+    <string name="mode_favorite_desc">集中复习已收藏的题目</string>
+    <string name="mode_exam_title">模拟考试</string>
+    <string name="mode_exam_desc">按题型抽取组卷测验</string>
+    <string name="mode_recite_title">背题模式</string>
+    <string name="mode_recite_desc">直接显示答案，逐题浏览</string>
+    <string name="mode_clear_title">清除数据</string>
+    <string name="mode_clear_desc">清空当前科目的答题记录</string>
+    <string name="mode_statistics_title">学习统计</string>
+    <string name="mode_statistics_desc">查看完成进度、错题与调用次数</string>
+
+</resources>

@@ -1,0 +1,24 @@
+target/
+.tools/
+.idea/
+*.iml
+.vscode/
+.gradle/
+.kotlin/
+build/
+dist/
+release/
+local.properties
+*.apk
+*.aab
+
+# 本机运行数据、AI 密文与解析结果，绝不提交
+/user_data.db
+/database.db
+/analysis.md
+data/user_data.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/analysis.md
+data/prompt_override.txt

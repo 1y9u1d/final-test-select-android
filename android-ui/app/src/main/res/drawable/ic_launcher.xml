@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 简单的白勾蓝底启动图标，风格与刷题页主色一致。 -->
+    <path
+        android:fillColor="#1E9FF7"
+        android:pathData="M30,6h48c13.255,0 24,10.745 24,24v48c0,13.255 -10.745,24 -24,24H30C16.745,102 6,91.255 6,78V30C6,16.745 16.745,6 30,6z" />
+    <path
+        android:fillColor="#22B9FF"
+        android:pathData="M88,6c7.732,0 14,6.268 14,14v28C84,30 58,18 32,16 38,10 47,6 58,6z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M46.8,72.4L28.6,54.2l6.4,-6.4 11.8,11.8 25.2,-25.2 6.4,6.4z" />
+</vector>
