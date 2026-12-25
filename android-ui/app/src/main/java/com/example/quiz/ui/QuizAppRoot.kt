@@ -46,6 +46,7 @@ import com.example.quiz.ui.screens.PracticeResultScreen
 import com.example.quiz.ui.screens.QuizScreen
 import com.example.quiz.ui.screens.SettingsScreen
 import com.example.quiz.ui.screens.StatisticsScreen
+import com.example.quiz.ui.screens.UpdateScreen
 import com.example.quiz.ui.theme.QuizDimens
 import com.example.quiz.ui.theme.QuizTextStyles
 import com.example.quiz.ui.theme.QuizTheme
@@ -68,6 +69,7 @@ fun QuizAppRoot(viewModel: QuizViewModel) {
             AppDestination.STATISTICS,
             AppDestination.SETTINGS,
             AppDestination.ABOUT,
+            AppDestination.UPDATE,
         ),
     ) {
         when (state.destination) {
@@ -76,6 +78,7 @@ fun QuizAppRoot(viewModel: QuizViewModel) {
             AppDestination.RESULT, AppDestination.STATISTICS -> viewModel.backToModeSelection()
             AppDestination.SETTINGS -> viewModel.closeSettings()
             AppDestination.ABOUT -> viewModel.closeAbout()
+            AppDestination.UPDATE -> viewModel.closeUpdate()
             else -> Unit
         }
     }
@@ -179,10 +182,26 @@ fun QuizAppRoot(viewModel: QuizViewModel) {
                         onExportUserData = viewModel::exportUserData,
                         onImportUserData = viewModel::importUserData,
                         onAboutClick = viewModel::openAbout,
+                        onCheckUpdateClick = viewModel::openUpdate,
+                        onSaveAnalysisArchivePath = viewModel::saveAnalysisArchivePath,
+                        onRefreshAnalysisStoragePermission = viewModel::refreshAnalysisStoragePermission,
                     )
                 }
             }
             AppDestination.ABOUT -> AboutScreen(onBackClick = viewModel::closeAbout)
+            AppDestination.UPDATE -> {
+                val update = state.update
+                if (update == null) {
+                    LoadingScreen(message = stringResource(R.string.update_title))
+                } else {
+                    UpdateScreen(
+                        state = update,
+                        onBackClick = viewModel::closeUpdate,
+                        onCheckAgain = viewModel::checkForUpdates,
+                        onInstallUpdate = viewModel::installDownloadedUpdate,
+                    )
+                }
+            }
         }
 
         if (state.busy) {

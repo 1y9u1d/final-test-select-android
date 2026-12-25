@@ -13,6 +13,7 @@ enum class AppDestination {
     STATISTICS,
     SETTINGS,
     ABOUT,
+    UPDATE,
     ERROR,
 }
 
@@ -43,6 +44,31 @@ data class SettingsUiState(
     val availableModels: List<String> = emptyList(),
     /** 插入大模型系统提示词的 hint 内容，来自 filesDir/prompt_override.txt。 */
     val promptHint: String = "",
+    val analysisArchivePath: String = "",
+    val hasAnalysisStoragePermission: Boolean = false,
+)
+
+enum class UpdatePhase {
+    IDLE,
+    CHECKING,
+    UP_TO_DATE,
+    NO_RELEASE,
+    DOWNLOADING,
+    READY_TO_INSTALL,
+    ERROR,
+}
+
+data class UpdateUiState(
+    val phase: UpdatePhase = UpdatePhase.IDLE,
+    val currentVersion: String = "",
+    val latestVersion: String? = null,
+    val releaseName: String? = null,
+    val releaseNotes: String? = null,
+    val releaseUrl: String? = null,
+    val apkName: String? = null,
+    val downloadProgress: Int? = null,
+    val error: String? = null,
+    val installMessage: String? = null,
 )
 
 sealed interface AppDialog {
@@ -64,6 +90,7 @@ data class QuizAppUiState(
     val result: PracticeResultUiState? = null,
     val statistics: StatisticsUiState? = null,
     val settings: SettingsUiState? = null,
+    val update: UpdateUiState? = null,
     val errorMessage: String? = null,
     val dialog: AppDialog? = null,
     val busy: Boolean = false,

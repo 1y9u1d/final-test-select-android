@@ -1,8 +1,8 @@
-# 刷题 Android 集成版 v3.6.0（Jetpack Compose）
+# 刷题 Android 集成版 v3.6.1（Jetpack Compose）
 
 `android-ui/` 是可安装的离线刷题 App，已接入共享 Java 核心。控制台入口仍在上级目录的 Maven 工程中。
-App 版本 `versionName = "3.6.0"`（`versionCode = 36`）；设置页与关于页显示应用版本 3.6.0。
-当前打包的内置题库资产是 6 个科目 / 2101 道题，`metadata.system_version = "v3.5_build261222_24"`；
+App 版本 `versionName = "3.6.1"`（`versionCode = 37`）；只有关于页显示应用版本 3.6.1。
+当前打包的内置题库资产是 9 个科目 / 1380 道题，`metadata.system_version = "build261223"`；
 首页显示的是该“题库版本”，与 App 版本独立，不要混用。
 
 ## 构建与安装
@@ -149,7 +149,7 @@ android-ui/
 - “删除题库”先弹确认框；v3.5 曾是物理删除题目表并 DROP TABLE；v3.6.0 已改为持久删除标记（见下），不再改题库表。
 - `clearAllData` 会移除隐藏/删除 prefs 并重建用户库。
 
-## v3.6.0 修复与优化
+## v3.6.0 引入的内容（v3.6.1 的调整见下节）
 
 ### 删除题库不再触发“加载失败”
 
@@ -171,6 +171,7 @@ android-ui/
 
 ### 答对后自动跳到下一题
 
+- **v3.6.1 已改为即时前进**：下面的 900ms 反馈停留与计时器已经被移除；保留此段仅记录 v3.6.0 的引入过程。
 - `submitCurrentAnswer` 在判分为正确后调用 `scheduleCorrectAutoAdvance`：先正常显示 `FEEDBACK_CORRECT`
   （“回答正确”+ 报错/生成解析），延迟 `900ms` 自动 `afterAnswerNext()`；连续答对/答到最后会继续或自动结算。
   背题、未答/答错不触发；做题中的任何切题/打开答题卡/收藏/生成解析/报错/点下一题都会取消该计时。
@@ -186,6 +187,7 @@ android-ui/
 
 ### 版本显示与“关于”
 
+- 以下版本/设置页展示为 v3.6.0 形态；v3.6.1 已移除设置页重复版本号，官网也已变为可点击链接（见下节）。
 - `versionName = "3.6.0"`、`versionCode = 36`。**首页显示 `题库版本 {HomeUiState.version}`**
   （来自 `loadBootstrap().systemVersion`，当前 `v3.5_build261222_24`），不再用 BuildConfig；
   **设置页底部/关于入口显示 `应用版本 3.6.0`**（`BuildConfig.VERSION_NAME`，无 v 前缀）。
@@ -211,6 +213,67 @@ android-ui/
 - 覆盖安装：`adb install -r` v3.6.0 覆盖已安装 v3.5 后，versionCode 35→36、versionName 3.6.0，原有 5 行用户数据、
   隐藏科目 6、学习进度均保留；Room v2 无需迁移，不因升级清数据。后续仅通过 `adb install -r`/
   Android 正常覆盖安装，不卸载即可保留；导出 JSON 可作为额外的备份/搬机手段。
+
+## v3.6.1 优化（当前版本）
+
+- **版本号**：`versionName = "3.6.1"`、`versionCode = 37`，`about`/更新页读取 `BuildConfig.VERSION_NAME`。
+- **设置页版本号去重**：删除了设置页题库卡片右侧的“题库版本 …”和页面底部“应用版本 …”两处文本，
+  “关于本应用”副标题改为“应用介绍 · 官方网站 · 赞赏码”，不再包含版本。应用版本只在 **关于页**显示；
+  首页仍保留“题库版本 build261223”（来自题库 `metadata.system_version`，与 App 版本独立）。
+- **答对立即下一题**：移除 `autoAdvanceJob`、`AUTO_ADVANCE_DELAY_MS`（900ms）及所有计时取消逻辑。
+  `submitCurrentAnswer` 判对后在主线程直接 `afterAnswerNext()`：普通题直接到下一题，最后一题直接结算；
+  不再先显示正确答案停留页。答错仍停留反馈页；手动滑回/答题卡跳回已答对题仍可看反馈并操作解析/报错；
+  背题模式仍按原规则浏览，不参与自动跳题。
+- **解析文件位置可配置**：新增 `data/AnalysisArchiveSettings.kt`，默认路径
+  `/sdcard/Script/analyze.md`，路径存于 `SharedPreferences("quiz_analysis_archive")` 的 `analysis_archive_path`。
+  AppContainer 改为传入动态 `fileProvider = { AnalysisArchiveSettings.file(appContext) }`，
+  `PrivateAnalysisArchive.append` 每次取当前路径、创建父目录并追加 UTF-8 Markdown。
+  设置页新增“AI 解析文件位置”卡片：显示当前路径、“更改位置”弹窗（绝对路径输入、恢复默认路径、保存路径）、
+  未授权提示及“授予文件访问权限”。Android 11+ 使用 `Environment.isExternalStorageManager()` 检测所有文件访问权限，
+  点击授权打开 `Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`；Android 10 及以下申请
+  `WRITE_EXTERNAL_STORAGE`。`saveAnalysisArchivePath` 校验非空/绝对路径/非目录，创建父目录并试写文件后持久化；
+  `clearAllData` 删除当前解析文件并重置回默认路径。`MANAGE_EXTERNAL_STORAGE` 为特殊权限，首次在设置页授权即可。
+- **拖拽时渲染上一题/下一题**：`QuizUiState` 新增 `previousQuestion` / `nextQuestion: QuizNeighborUi?`；
+  `buildQuizState()` 用 `buildNeighborUi(nav, index±1)` 提供相邻题的题型、题干、选项与填空草稿。
+  `QuizScreen` 把内容放进 `Box(Modifier.clipToBounds())`：左拖时把下一题页从 `translationX = 屏宽 + drag`
+  滑入，右拖时把上一题页从 `drag - 屏宽` 滑入；当前页随 `horizontalDrag` 位移并淡出 18%，松手达 64dp 才切换。
+  邻题页由同版 `QuestionCard` 禁用作答（无确认按钮）渲染；首末题没有相邻页时不凭空显示。
+- **官网可点击**：关于页的网站行改为可点击（`LocalUriHandler.openUri`），下划线主色 URL 和右侧箭头；
+  当前链接为 `https://github.com/1y9u1d/final-test-select-android`。
+- **检查更新页**：设置页“关于”组新增“检查更新”入口 → `AppDestination.UPDATE` → `UpdateScreen`。
+  `GitHubReleaseClient` 请求公开 API
+  `https://api.github.com/repos/1y9u1d/final-test-select-android/releases/latest`
+  （`Accept: application/vnd.github+json`、`User-Agent`），404 显示“暂无 GitHub Release”。
+  `AppVersionComparator` 解析 `vX.Y.Z` 数值逐段比较当前 `versionName`；相等/更旧显示“已是最新版本”；
+  有新版则在 IO 线程自动下载 Release 的首个 `.apk` asset 到 `cacheDir/updates/quiz-<tag>.apk`
+  （`.part` 临时文件，进度回调更新 UI，最大 200MB）。`PackageManager.getPackageArchiveInfo` 校验 APK
+  有效、包名一致且 versionCode 大于当前 `BuildConfig.VERSION_CODE`。校验通过自动用
+  `androidx.core.content.FileProvider`（authority `${applicationId}.fileprovider`，`@xml/update_file_paths`
+  cache-path `updates/`）调起系统安装器（`application/vnd.android.package-archive`）。若未允许安装未知应用，
+  自动打开 `ACTION_MANAGE_UNKNOWN_APP_SOURCES` 授权页并提示返回点“安装更新”；清单新增
+  `REQUEST_INSTALL_PACKAGES`。Android 不允许应用无用户交互静默安装，因此“静默”在下载阶段完成，
+  最终安装确认仍由系统 PackageInstaller 弹出，这是系统安全边界。更新页显示当前版本、最新 tag、Release 说明、
+  下载百分比/安装按钮/重试/浏览器查看 Release。
+
+### v3.6.1 真机验证（PKT110 / Android 17）
+
+- `mvnw test` 35 tests 0 failure；`:app:assembleDebug :app:lintDebug` 成功，0 error、3 条原有依赖升级提示。
+  真机安装 `versionCode=37 / versionName=3.6.1`，首页 9 个科目、1380 题、`题库版本 build261223`。
+- 设置页滚动到底仅有“关于/检查更新”等文字，无“题库版本/应用版本”；关于页显示“应用版本 3.6.1”，
+  官网链接点击后 `mCurrentFocus` 切到 Chrome 并打开 GitHub 仓库页；返回仍回设置。
+- 解析位置：未授权时显示“写入共享存储需要‘所有文件访问权限’”；点“授予文件访问权限”打开系统所有文件访问页，
+  开启返回后警告消失。保存默认路径会创建 `/sdcard/Script` 与 `analyze.md`；改到 `/sdcard/Script/custom-361.md`
+  后 prefs 改为新路径并创建文件；弹窗“恢复默认路径”→“保存路径”回到默认。测试后测试文件/偏好已清理。
+- 答对：在“计算机网络”顺序刷题 Q1 选“高层对低层提供的服务与低层如何完成无关”，随后截图与 UI dump
+  已是 Q2（`2/100`，正确计数 1），未出现“回答正确”停留页，未点击“下一题”。
+- 拖拽：长按拖（4.5s）中截屏，Q4 页左移时右侧已露出 Q5“在OSI参考模型中…”的题干和选项，底栏仍显示 4/100；
+  松手到 Q5。反向慢拖时左侧露出 Q4 内容，松手回到 Q4。
+- 更新页：真实 GitHub API 目前该仓库没有 Release，页面显示“暂无 GitHub Release”，当前版本 3.6.1。
+  额外用本地 Mock Release `v3.6.2`（只用于临时测试构建，未提交）验证：发现新版→自动下载
+  `cache/updates/quiz-v3.6.2.apk`（14,163,153 字节）→ 包名校验通过 → 自动调起 OEM PackageInstaller。
+  OEM 的“个人信息收集提醒/未验证开发者”各需一次用户确认，继续后进入系统锁屏密码确认；无法也不需要绕过。
+  这验证了应用自身到系统安装器为止的链路；最终安装确认由系统负责。测试后已恢复正式 GitHub endpoint 的
+  3.6.1 构建，`REQUEST_INSTALL_PACKAGES` appop 也恢复默认；未实际安装 mock 3.6.2。
 
 ## 设置页
 
@@ -247,10 +310,11 @@ android-ui/
 ### 清除所有数据
 
 - 设置页“清除所有数据”先弹确认框；确认后：清空 Room `user_data` 与 `misc` 所有行并重新 seed 默认 misc，
-  删除已导入题库覆盖（恢复内置资产题库），删除 `files/analysis.md`、`files/prompt_override.txt`、隐藏 prefs，
+  删除已导入题库覆盖（恢复内置资产题库），删除当前配置的解析 Markdown（v3.6.1 默认 `/sdcard/Script/analyze.md`）
+  并重置解析路径到默认，删除 `files/prompt_override.txt`、隐藏/删除 prefs，
   回到首页并提示“已清除所有数据，已恢复内置题库”。
-- 已验证清零后：当前题库=内置题库、URL=默认、模型=deepseek-v4-flash、已练 0、错题 0、AI 调用 0 次、
-  `analysis.md` 不存在、marker 恢复内置 SHA-256。
+- 清零后：当前题库=内置题库、URL=默认、模型=`deepseek-v4-flash`、已练 0、错题 0、AI 调用 0 次、
+  当前解析文件已删并回到默认路径、marker 恢复内置 SHA-256。
 - 单科目的“清除数据”入口仍保留：只清该科目 `done/wrong`，不清 favorite、设置。
 
 ## 维护：更新 APK 内置的 `database.db`
@@ -302,20 +366,20 @@ Copy-Item -LiteralPath data\database.db `
 
 ## 维护：更改版本号
 
-只改 [`app/build.gradle.kts`](app/build.gradle.kts) 的 `defaultConfig`，例如从 3.6.0 升到 3.7.0：
+只改 [`app/build.gradle.kts`](app/build.gradle.kts) 的 `defaultConfig`，例如从 3.6.1 升到 3.7.0：
 
 ```kotlin
 defaultConfig {
     applicationId = "com.example.quiz"
     minSdk = 24
     targetSdk = 37
-    versionCode = 37       // 每次发版必须比上次大（整数）
-    versionName = "3.7.0"  // 设置页/关于页会显示应用版本 3.7.0
+    versionCode = 38       // 每次发版必须比上次大（整数）
+    versionName = "3.7.0"  // 关于页会自动显示应用版本 3.7.0
 }
 ```
 
-- 首页、设置页的版本号现在全部读取生成的 `BuildConfig.VERSION_NAME`，显示时加 `v` 前缀；
-  **不再需要改 `strings.xml`**（原 `app_version_short` 已删除）。`buildConfig = true` 已开启。
+- 关于页与更新页读取生成的 `BuildConfig.VERSION_NAME`；设置页不显示 App 版本；
+  **不需要改 `strings.xml`**（原 `app_version_short` 已删除）。`buildConfig = true` 已开启。
 - `versionCode` 是 Android 判断升级的整数，必须递增；`versionName` 是展示字符串。
   “题库版本”来自数据库 `metadata.system_version`，不受这里的改动影响。
 - 改完执行 `.\gradlew.bat :app:assembleDebug`（或 Android Studio → Build → Build APK(s)）。
@@ -325,14 +389,14 @@ defaultConfig {
   adb shell dumpsys package com.example.quiz | Select-String "versionCode=|versionName="
   ```
 
-  本交付为 `versionCode=36`、`versionName=3.6.0`，设置页底部显示“应用版本 3.6.0”。
+  本交付为 `versionCode=37`、`versionName=3.6.1`，仅关于页显示“应用版本 3.6.1”。
 
 ## 数据层
 
 ### 题库资产与导入覆盖
 
-- 打包资产：`app/src/main/assets/databases/question_bank.db`。当前打包资产为 6 科目/2101 题，
-  `metadata.system_version=v3.5_build261222_24`；根目录 `data/database.db` 是旧控制台副本（13 科目/3477 题），
+- 打包资产：`app/src/main/assets/databases/question_bank.db`。当前打包资产为 9 科目/1380 题，
+  `metadata.system_version=build261223`；根目录 `data/database.db` 是旧控制台副本（13 科目/3477 题），
   两者已不再相同，运行 `syncBundledQuestionBank` 会用根副本覆盖当前资产，请确认是否真要降级。
 - 默认安装到 `noBackupFilesDir/question_bank.db`，通过 SHA-256 标记 + `PRAGMA quick_check` + 临时文件验证替换。
 - 导入成功后 marker 写成 `imported:<sha>`，`installIfNeeded()` 直接使用导入文件；
@@ -360,7 +424,9 @@ defaultConfig {
 ### 密码与文件
 
 - API Key 继续用原 `FernetCipher.DEFAULT_KEY` 的 Fernet 格式，加密后写 `misc.api_key`；不写入日志/题库。
-- AI 解析追加到 `filesDir/analysis.md`；提示词覆盖 `filesDir/prompt_override.txt`（不存在→空串）。
+- AI 解析追加到 `AnalysisArchiveSettings.file(appContext)`：v3.6.1 默认 `/sdcard/Script/analyze.md`，
+  可在设置页改路径（SharedPreferences `quiz_analysis_archive` → `analysis_archive_path`）；
+  提示词覆盖 `filesDir/prompt_override.txt`（不存在→空串）。
 - 只有成功取得模型内容才 `call_count += 1`；失败显示“网络连接错误，已跳过生成！”且不计次；
   F5 保存、API Key 的 `readText`、OTHER 继续仍然交给共享 `AiAnalysisEngine` 的 InputSource/OutputSink 行为。
 
@@ -397,7 +463,7 @@ AI 解析：
 | 背题模式 | `PracticeMode.RECITE` | 进入即显示答案；首次浏览写 wrong 不计分；无答题选项 |
 | 清除数据 | `CLEAR` | 清当前科目 `done/wrong` 并提示“已清除” |
 | 学习统计 | `StatisticsService.compute` + `misc.call_count` | 总题量/已练/错题/剩余/完成率/AI 调用次数 |
-| 设置 | 新增 | 导入题库、API Key/URL/hint、拉取选择模型、清除所有数据、用户数据导入导出、关于、v3.6.0 |
+| 设置 | 新增 | 导入题库、API Key/URL/hint、拉取选择模型、清除所有数据、用户数据导入导出、解析路径、关于/检查更新 |
 
 四种题型全部接入：单选/判断点击选项即提交；多选可切换选中后点“确认答案”；填空 `OutlinedTextField` + 确认。
 结果页映射：正确率=本会话答对数/已作答数；错误率= `wrong / (done ∪ wrong)`；用时来自
@@ -412,18 +478,22 @@ v3.5 起报错（纠错）与收藏均有真实本地功能；同步/后台仍�
 | 文件 | 职责 |
 |---|---|
 | `QuizApplication.kt` | AppContainer：ObjectMapper、Room、Repository、纯 Java AI 引擎、Android 适配器、ModelCatalogClient |
-| `data/QuestionBankLocal.kt` | 资产安装、导入验证/切换/恢复、`QuestionBankGatewayImpl`；v3.5 answer 写回、删科目题库 |
+| `data/QuestionBankLocal.kt` | 资产安装、导入验证/切换/恢复、`QuestionBankGatewayImpl`；v3.6.0 起 UI 删除科目不调用底层删表 |
+| `data/AnalysisArchiveSettings.kt` | 解析 Markdown 路径偏好、默认 `/sdcard/Script/analyze.md`、存储权限检测 |
+| `data/GitHubReleaseClient.kt` | GitHub Releases latest 查询、APK 流式下载、`AppVersionComparator` |
 | `data/ModelCatalogClient.kt` | GET `{baseUrl}/models`，解析模型 ID |
 | `data/ProgressStoreImpl.kt` / `MiscStoreImpl.kt` | Room ↔ Java 端口，JSON 文本换算 |
 | `data/QuizRepository.kt` | bootstrap/加载科目/统计/clear/navigator/AI 入口/`SettingsData`/导入/清空/收藏/隐藏/删除/纠错写库 |
 | `../../src/main/java/com/example/quiz/core/AnswerBankCodec.java` | 把纠错答案按 `optionOrigin` 编码回题库 answer 列（单/多/填空） |
 | `bridge/QuizSessionBridge.kt` | `AndroidInputSource`/`OutputSink`、AI 信号类型（旧 QuizSessionRunner 已删除） |
 | `presentation/QuizViewModel.kt` | Intent、可导航状态 reducer、AI per-index 状态、设置操作 |
-| `presentation/QuizAppUiState.kt` | 目的地（含 SETTINGS）、对话框、Settings/Statistics 展示状态 |
-| `ui/QuizAppRoot.kt` | 运行时根：loading/error/home/mode/quiz/result/statistics/settings + 对话框 + 返回键 |
-| `ui/screens/HomeScreen.kt` | 首页 + 设置按钮 + 版本 v3.5 + 长按隐藏/删除菜单 + 已隐藏题库展开 |
-| `ui/screens/SettingsScreen.kt` | 设置页（文件选择器、输入框、模型列表、清除确认） |
-| `ui/screens/QuizScreen.kt` | 水平滑动切题、顶栏（无模式选项卡）、填空/反馈/AI、答对答错都显示报错/生成解析 |
+| `presentation/QuizAppUiState.kt` | 目的地（含 ABOUT/UPDATE）、对话框、Settings/Update 展示状态 |
+| `ui/QuizAppRoot.kt` | 运行时根：loading/error/home/mode/quiz/result/statistics/settings/about/update + 对话框 + 返回键 |
+| `ui/screens/HomeScreen.kt` | 首页 + 设置按钮 + 题库版本 + 长按隐藏/删除菜单 + 已隐藏题库展开 |
+| `ui/screens/SettingsScreen.kt` | 设置页（文件选择器、输入框、模型列表、解析路径与授权、清除确认、检查更新入口） |
+| `ui/screens/AboutScreen.kt` | 关于页：图标、应用版本、可点击官网、赞赏码占位 |
+| `ui/screens/UpdateScreen.kt` | 检查更新页：检查/下载进度/已下载/安装/失败状态 |
+| `ui/screens/QuizScreen.kt` | 水平滑动切题、拖拽相邻题预览、顶栏（无模式选项卡）、填空/反馈/AI |
 | `ui/components/QuizTopBar.kt` | 返回 / “刷题” / “完成”，没有任何模式分段 |
 | `ui/components/RuntimeQuizExtras.kt` | 反馈按钮、AI 生成中/错误/Markdown、保存与只读内容继续 |
 | `ui/components/QuizBottomBar.kt` | 底栏：v3.5 恢复左侧收藏按钮 + 中心统计 + 右侧答题卡入口；SHEET 布局不显示收藏 |
@@ -433,7 +503,7 @@ v3.5 起报错（纠错）与收藏均有真实本地功能；同步/后台仍�
 
 原 21 个 `@Preview` 与视觉令牌仍保留在设计参考目录；实际运行入口不使用 Preview 假数据。
 `ModeSegmentedControl` 组件和它的设计预览还保留，但不再被 `QuizTopBar` 或实际刷题页引用。
-`docs/previews/` 是之前 UI 阶段的历史布局图，不代表当前 v3.5 的导航与设置页。
+`docs/previews/` 是之前 UI 阶段的历史布局图，不代表当前 v3.6.1 的导航与设置页。
 
 ## 历史验证记录（v3.5 基线，真机 adb）
 

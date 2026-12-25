@@ -9,7 +9,7 @@ Android 的 Gradle 模块 `:quiz-core` 通过 `sourceSets` 直接编译本目录
 
 Android Studio 打开步骤、更新内置题库与修改版本号的维护说明见 [`ANDROID_STUDIO_GUIDE.md`](ANDROID_STUDIO_GUIDE.md)；
 同一份可移植工程（含共享 Java 核心，已排除本机路径与用户数据）压缩在
-[`dist/quiz-android-studio-v3.6.0.zip`](dist/quiz-android-studio-v3.6.0.zip)，解压后用 Android Studio 打开其中的 `android-ui/`。
+[`dist/quiz-android-studio-v3.6.1.zip`](dist/quiz-android-studio-v3.6.1.zip)，解压后用 Android Studio 打开其中的 `android-ui/`。
 
 ## 技术栈
 
@@ -183,7 +183,7 @@ public interface OutputSink {
 - `.\mvnw.cmd test`：35 个测试全部通过；
 - `android-ui\gradlew.bat -p android-ui :app:assembleDebug` 与 `:app:lintDebug`：成功，lint 仅余 3 条依赖可升级的
   信息性警告；
-- 冷启动真实加载题库（当前打包资产为 6 个科目 / 2101 道题，`system_version=v3.5_build261222_24`）；
+- 冷启动真实加载题库（当前打包资产为 9 个科目 / 1380 道题，`system_version=build261223`）；
   顺序/乱序/错题集/收藏题库/模拟考试/背题模式全部进入，题量来自打包题库；
 - 单选、判断、多选（勾选+确认）、填空（输入+确认）均完成真机作答，对错态/答案详解/结算正常；
 - v3.3：答题卡点题号直接跳题；左滑下一题/右滑上一题；已答题反馈、多选勾选草稿、填空输入在切题后保持；
@@ -201,15 +201,22 @@ public interface OutputSink {
 - v3.5：Room `user_data` 版本 1→2 的显式迁移已用设备原库验证：原有 4 行 done/wrong 完整保留，新 `favorite` 列默认 `[]`；
 - v3.5：设备经过测试后已恢复原用户进度与题库备份（favorite 为空、学习数据与测试前逐字节一致），
   `misc.url` 恢复为原值，未打包或泄露 API Key；
-- v3.6.0：版本名 `3.6.0` / versionCode 36；首页显示题库版本（来自 `metadata.system_version`），
-  设置页底部显示应用版本；
+- v3.6.0：版本名 `3.6.0` / versionCode 36；首页显示题库版本（来自 `metadata.system_version`）；
+  当时设置页底部还显示应用版本，v3.6.1 起应用版本仅在关于页显示；
 - v3.6.0：修复删除题库后的题库加载失败；删除改为 `deleted_subject_ids` 持久删除标记，首页不会加载被删科目，
   旧版物理删表遗留的缺表表头会在首页加载时被容错跳过；
 - v3.6.0：多选题选项框为圆角正方形（单选/判断仍为圆形）；答对后短暂显示反馈，约 0.9 秒自动下一题；
   左右滑动时内容跟手拖动并轻微淡出，松手达阈值才切换；
 - v3.6.0：设置页新增“导出用户数据 / 导入用户数据”，格式 JSON（schemaVersion=1，含 done/wrong/favorite、
   hidden/deleted 状态，不含 API Key/URL）；真机验证导出 5 条记录、导入确认后恢复；覆盖安装/升级保留原用户数据；
-- v3.6.0：设置页新增“关于”入口与关于页，含应用图标、应用版本 v3.6.0，以及官方网站与赞赏码占位符；
+- v3.6.0：设置页新增“关于”入口与关于页，含应用图标、应用版本、官方网站与赞赏码；
+- v3.6.1：版本 `3.6.1` / versionCode 37；首页保留题库版本，设置页不再重复显示版本号，
+  应用版本只在关于页显示；
+- v3.6.1：答对后取消 900ms 停留，立即进入下一题/自动结算；左右拖拽时同时渲染相邻的上一题/下一题页面；
+  多选方形框保留；
+- v3.6.1：AI 解析默认保存到 `/sdcard/Script/analyze.md`，设置页可查看、授权所有文件访问、修改路径或恢复默认；
+- v3.6.1：关于页官方网站改为可点击链接（GitHub 仓库）；设置页新增“检查更新”页，读取 GitHub Releases 最新正式版、
+  比较版本，有新版自动下载 APK 并调起系统安装器；
 - `清除数据` 提示“已清除”并让统计归零；AI 缺 Key 弹窗、错误 Key 的网络失败提示不计次；
 - 用本地 `adb reverse` Mock 验证 AI 成功路径：Markdown 展示、F5 写入 `files/analysis.md`、成功调用才把
   `misc.call_count` 加 1；

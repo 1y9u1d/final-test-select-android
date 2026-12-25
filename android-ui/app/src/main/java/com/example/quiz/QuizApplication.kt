@@ -5,6 +5,7 @@ import android.content.Context
 import com.example.quiz.core.AiAnalysisEngine
 import com.example.quiz.core.FernetCipher
 import com.example.quiz.data.AndroidAiTransport
+import com.example.quiz.data.AnalysisArchiveSettings
 import com.example.quiz.data.MiscStoreImpl
 import com.example.quiz.data.ModelCatalogClient
 import com.example.quiz.data.PrivateAnalysisArchive
@@ -30,7 +31,7 @@ class AppContainer(context: Context) {
         objectMapper,
         fernetCipher,
         AndroidAiTransport(),
-        PrivateAnalysisArchive(File(appContext.filesDir, "analysis.md")),
+        PrivateAnalysisArchive { AnalysisArchiveSettings.file(appContext) },
         PrivatePromptSource(File(appContext.filesDir, "prompt_override.txt")),
     )
 

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.quiz.BuildConfig
 import com.example.quiz.bridge.AndroidInputSource
 import com.example.quiz.bridge.AndroidOutputSink
 import com.example.quiz.bridge.InputKind
@@ -12,6 +13,8 @@ import com.example.quiz.core.AnswerEvaluator
 import com.example.quiz.core.QuestionBankLoader
 import com.example.quiz.core.QuizSessionNavigator
 import com.example.quiz.data.BootstrapData
+import com.example.quiz.data.AppVersionComparator
+import com.example.quiz.data.GitHubReleaseInfo
 import com.example.quiz.data.LoadedSubjectData
 import com.example.quiz.data.QuizRepository
 import com.example.quiz.data.SettingsData
@@ -37,20 +40,20 @@ import com.example.quiz.ui.model.PracticeResultUiState
 import com.example.quiz.ui.model.QuestionKind
 import com.example.quiz.ui.model.QuizBottomBarUi
 import com.example.quiz.ui.model.QuizMode
+import com.example.quiz.ui.model.QuizNeighborUi
 import com.example.quiz.ui.model.QuizOptionUi
 import com.example.quiz.ui.model.QuizSessionPhase
 import com.example.quiz.ui.model.QuizUiState
 import com.example.quiz.ui.model.SubjectUi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Random
 
 /**
@@ -73,6 +76,7 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     private var loadedData: LoadedSubjectData? = null
     private var currentProgress: UserProgress? = null
     private var retryAction: (() -> Unit)? = null
+    private var downloadedUpdateApk: File? = null
 
     private var session: QuizSessionNavigator? = null
     private var currentIndex = 0
@@ -86,7 +90,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     private var favoriteToggleInProgress = false
     private var correctingIndex: Int? = null
     private var pendingAnswerOverride: PendingAnswerOverride? = null
-    private var autoAdvanceJob: Job? = null
     private val answerEvaluator = AnswerEvaluator()
 
     private data class PendingAnswerOverride(
@@ -420,6 +423,41 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
         }
     }
 
+    /** 更改 AI 解析 Markdown 的保存位置。成功后会先尝试创建目录并校验写入。 */
+    fun saveAnalysisArchivePath(pathInput: String) {
+        if (_uiState.value.destination != AppDestination.SETTINGS || _uiState.value.busy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(busy = true) }
+            try {
+                val data = withContext(Dispatchers.IO) {
+                    repository.saveAnalysisArchivePath(pathInput)
+                }
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        settings = data.toUi(it.settings?.availableModels.orEmpty()),
+                        dialog = AppDialog.Message("提示", "解析保存位置已更新"),
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(busy = false, dialog = AppDialog.Message("保存解析位置失败", readable(t)))
+                }
+            }
+        }
+    }
+
+    /** 从系统“所有文件访问”授权页返回后刷新设置页的权限状态。 */
+    fun refreshAnalysisStoragePermission() {
+        if (_uiState.value.destination != AppDestination.SETTINGS) return
+        viewModelScope.launch {
+            val hasAccess = withContext(Dispatchers.IO) { repository.hasAnalysisStorageAccess() }
+            _uiState.update {
+                it.copy(settings = it.settings?.copy(hasAnalysisStoragePermission = hasAccess))
+            }
+        }
+    }
+
     /**
      * 拉取可用模型：先保存当前输入的 API Key/URL/提示词（留空 key 则保留原值），再 GET {url}/models。
      */
@@ -565,6 +603,193 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     }
 
     // ---------------------------------------------------------------------
+    // GitHub Releases update check
+    // ---------------------------------------------------------------------
+
+    fun openUpdate() {
+        if (_uiState.value.destination != AppDestination.SETTINGS) return
+        _uiState.update { it.copy(destination = AppDestination.UPDATE) }
+        val phase = _uiState.value.update?.phase
+        when (phase) {
+            UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING -> Unit
+            UpdatePhase.READY_TO_INSTALL -> if (downloadedUpdateApk?.isFile != true) checkForUpdates()
+            else -> checkForUpdates()
+        }
+    }
+
+    fun closeUpdate() {
+        if (_uiState.value.destination != AppDestination.UPDATE) return
+        _uiState.update { it.copy(destination = AppDestination.SETTINGS) }
+    }
+
+    /** 检查 GitHub Releases 的 latest，比较版本；有新版则立即在后台下载并尝试调起系统安装器。 */
+    fun checkForUpdates() {
+        if (_uiState.value.destination != AppDestination.UPDATE) return
+        val phase = _uiState.value.update?.phase
+        if (phase == UpdatePhase.CHECKING || phase == UpdatePhase.DOWNLOADING) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    update = UpdateUiState(
+                        phase = UpdatePhase.CHECKING,
+                        currentVersion = BuildConfig.VERSION_NAME,
+                    )
+                )
+            }
+            try {
+                val release = withContext(Dispatchers.IO) { repository.fetchLatestRelease() }
+                if (release == null) {
+                    _uiState.update {
+                        it.copy(
+                            update = UpdateUiState(
+                                phase = UpdatePhase.NO_RELEASE,
+                                currentVersion = BuildConfig.VERSION_NAME,
+                            )
+                        )
+                    }
+                    return@launch
+                }
+                if (!AppVersionComparator.isNewer(release.tagName, BuildConfig.VERSION_NAME)) {
+                    _uiState.update {
+                        it.copy(
+                            update = UpdateUiState(
+                                phase = UpdatePhase.UP_TO_DATE,
+                                currentVersion = BuildConfig.VERSION_NAME,
+                                latestVersion = release.tagName,
+                                releaseName = release.name,
+                                releaseNotes = release.notes,
+                                releaseUrl = release.htmlUrl,
+                            )
+                        )
+                    }
+                    return@launch
+                }
+                if (release.apkUrl == null) {
+                    _uiState.update {
+                        it.copy(
+                            update = UpdateUiState(
+                                phase = UpdatePhase.ERROR,
+                                currentVersion = BuildConfig.VERSION_NAME,
+                                latestVersion = release.tagName,
+                                releaseName = release.name,
+                                releaseNotes = release.notes,
+                                releaseUrl = release.htmlUrl,
+                                error = "最新 Release 未附带 APK 安装包",
+                            )
+                        )
+                    }
+                    return@launch
+                }
+
+                _uiState.update {
+                    it.copy(
+                        update = UpdateUiState(
+                            phase = UpdatePhase.DOWNLOADING,
+                            currentVersion = BuildConfig.VERSION_NAME,
+                            latestVersion = release.tagName,
+                            releaseName = release.name,
+                            releaseNotes = release.notes,
+                            releaseUrl = release.htmlUrl,
+                            apkName = release.apkName,
+                            downloadProgress = 0,
+                        )
+                    )
+                }
+                val file = withContext(Dispatchers.IO) {
+                    repository.downloadUpdateApk(release) { progress ->
+                        _uiState.update { state ->
+                            val current = state.update
+                            if (current?.phase == UpdatePhase.DOWNLOADING) {
+                                state.copy(
+                                    update = current.copy(downloadProgress = progress),
+                                )
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
+                downloadedUpdateApk = file
+                _uiState.update {
+                    it.copy(
+                        update = it.update?.copy(
+                            phase = UpdatePhase.READY_TO_INSTALL,
+                            downloadProgress = 100,
+                            installMessage = "更新包已下载，正在调起系统安装器…",
+                        )
+                    )
+                }
+                if (_uiState.value.destination == AppDestination.UPDATE) {
+                    tryAutoInstallDownloadedUpdate()
+                }
+            } catch (t: Throwable) {
+                _uiState.update { state ->
+                    state.copy(
+                        update = state.update?.copy(
+                            phase = UpdatePhase.ERROR,
+                            error = readable(t),
+                        ) ?: UpdateUiState(
+                            phase = UpdatePhase.ERROR,
+                            currentVersion = BuildConfig.VERSION_NAME,
+                            error = readable(t),
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /** “安装更新”按钮：重新尝试调起系统安装器；未授权时进入系统“安装未知应用”页。 */
+    fun installDownloadedUpdate() {
+        if (_uiState.value.destination != AppDestination.UPDATE) return
+        if (downloadedUpdateApk?.isFile != true) {
+            checkForUpdates()
+            return
+        }
+        tryAutoInstallDownloadedUpdate()
+    }
+
+    private fun tryAutoInstallDownloadedUpdate() {
+        val apk = downloadedUpdateApk?.takeIf { it.isFile } ?: return
+        if (!repository.canRequestInstallPackages()) {
+            val opened = repository.openInstallPermissionSettings()
+            _uiState.update {
+                it.copy(
+                    update = it.update?.copy(
+                        phase = UpdatePhase.READY_TO_INSTALL,
+                        installMessage = if (opened) {
+                            "更新已下载。请允许“安装未知应用”，返回后点击“安装更新”。"
+                        } else {
+                            "更新已下载，但无法打开安装授权页；请在系统设置中允许安装未知应用后点击“安装更新”。"
+                        },
+                    )
+                )
+            }
+            return
+        }
+        try {
+            repository.startUpdateInstaller(apk)
+            _uiState.update {
+                it.copy(
+                    update = it.update?.copy(
+                        phase = UpdatePhase.READY_TO_INSTALL,
+                        installMessage = "已调起系统安装器，请按系统提示确认安装。",
+                    )
+                )
+            }
+        } catch (t: Throwable) {
+            _uiState.update {
+                it.copy(
+                    update = it.update?.copy(
+                        phase = UpdatePhase.READY_TO_INSTALL,
+                        installMessage = "无法打开系统安装器：${readable(t)}。可点击“安装更新”重试。",
+                    )
+                )
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Navigable quiz session
     // ---------------------------------------------------------------------
 
@@ -638,7 +863,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     }
 
     private fun disposeSessionAndAi() {
-        cancelAutoAdvance()
         sessionGeneration++
         abortAllAi()
         session = null
@@ -750,7 +974,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
         if (target < 0 || target >= nav.size() || target == currentIndex) return
         if (correctingIndex != null) return
         if (sessionSubmitting || navigationInProgress) return
-        cancelAutoAdvance()
         if (!prepareNavigationLeaveCurrent()) return
 
         if (!nav.isRecite()) {
@@ -815,7 +1038,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
         val nav = session ?: return
         if (nav.size() == 0) return
         if (correctingIndex != null) return
-        cancelAutoAdvance()
         answerSheetOpen = true
         publishCurrentQuestion()
     }
@@ -916,7 +1138,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     private fun submitCurrentAnswer(evaluate: () -> AnswerResult) {
         val nav = session ?: return
         if (sessionSubmitting || navigationInProgress) return
-        val index = currentIndex
         sessionSubmitting = true
         publishCurrentQuestion()
         viewModelScope.launch {
@@ -924,8 +1145,8 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
                 val result = withContext(Dispatchers.IO) { evaluate() }
                 if (session === nav) {
                     sessionSubmitting = false
-                    publishCurrentQuestion()
-                    if (result.correct()) scheduleCorrectAutoAdvance(nav, index)
+                    // 答对后不停留，立即进入下一题（最后一题则直接结算）。
+                    if (result.correct()) afterAnswerNext() else publishCurrentQuestion()
                 }
             } catch (t: Throwable) {
                 if (session === nav) {
@@ -954,7 +1175,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
             quiz.phase != QuizSessionPhase.FEEDBACK_WRONG
         ) return
         if (nav.isRecite() || sessionSubmitting || navigationInProgress) return
-        cancelAutoAdvance()
         val index = currentIndex
         if (nav.resultAt(index) == null) return
         draftSelected.remove(index)
@@ -1102,7 +1322,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
         val index = currentIndex
         if (aiStates[index] != null) return
         if (nav.resultAt(index) == null && !nav.isRecite()) return
-        cancelAutoAdvance()
 
         val id = nextAiId++
         lateinit var entry: AiEntry
@@ -1138,7 +1357,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
         val nav = session ?: return
         val subject = selectedSubject ?: return
         if (favoriteToggleInProgress || sessionSubmitting || navigationInProgress) return
-        cancelAutoAdvance()
         val position = nav.positionAt(currentIndex)
         favoriteToggleInProgress = true
         viewModelScope.launch {
@@ -1190,7 +1408,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     }
 
     private fun afterAnswerNext() {
-        cancelAutoAdvance()
         val nav = session ?: return
         if (nav.allDone()) {
             finishSession()
@@ -1203,31 +1420,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
         }
         val firstPending = (0 until nav.size()).firstOrNull { !nav.isCompleteAt(it) }
         if (firstPending != null) navigateTo(firstPending)
-    }
-
-    /**
-     * 答对后不要求用户再点“下一题”：短暂显示“回答正确”后自动前进。
-     * 期间点击生成解析/报错/收藏、打开答题卡或滑动都会取消计时（切回原题仍可操作）；
-     * 只调度一次，不会在手动返回答对反馈时再次自动跳走。
-     */
-    private fun scheduleCorrectAutoAdvance(nav: QuizSessionNavigator, index: Int) {
-        cancelAutoAdvance()
-        if (nav.isRecite() || nav.resultAt(index)?.correct() != true) return
-        autoAdvanceJob = viewModelScope.launch {
-            delay(AUTO_ADVANCE_DELAY_MS)
-            if (session === nav && currentIndex == index &&
-                _uiState.value.destination == AppDestination.QUIZ &&
-                _uiState.value.quiz?.phase == QuizSessionPhase.FEEDBACK_CORRECT
-            ) {
-                autoAdvanceJob = null
-                afterAnswerNext()
-            }
-        }
-    }
-
-    private fun cancelAutoAdvance() {
-        autoAdvanceJob?.cancel()
-        autoAdvanceJob = null
     }
 
     fun onSaveAnalysisClick() {
@@ -1449,8 +1641,29 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
             allQuestionsDone = nav.allDone(),
             isFavorite = isFavorite,
             isCorrectionMode = isCorrecting,
+            previousQuestion = buildNeighborUi(nav, index - 1),
+            nextQuestion = buildNeighborUi(nav, index + 1),
         )
         return if (answerSheetOpen) quiz.copy(answerSheet = answerSheetSnapshot(nav)) else quiz
+    }
+
+    private fun buildNeighborUi(nav: QuizSessionNavigator, index: Int): QuizNeighborUi? {
+        if (index < 0 || index >= nav.size()) return null
+        val question = nav.questionAt(index)
+        val kind = question.type().toUiKind()
+        val options = (1..question.visibleOptionCount()).map { i ->
+            QuizOptionUi(
+                id = letter(i),
+                text = question.optionText(i),
+                visualState = OptionVisualState.NORMAL,
+            )
+        }
+        return QuizNeighborUi(
+            questionKind = kind,
+            questionTitle = question.title(),
+            options = options,
+            fillBlankText = draftFillText[index].orEmpty(),
+        )
     }
 
     private fun answerSheetSnapshot(nav: QuizSessionNavigator): AnswerSheetUiState =
@@ -1507,6 +1720,8 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
             model = model,
             availableModels = models,
             promptHint = promptHint,
+            analysisArchivePath = analysisArchivePath,
+            hasAnalysisStoragePermission = hasAnalysisStoragePermission,
         )
 
     private fun PracticeModeOption.toPracticeMode(): PracticeMode = when (this) {
@@ -1562,8 +1777,6 @@ class QuizViewModel(private val repository: QuizRepository) : ViewModel() {
     }
 
     companion object {
-        private const val AUTO_ADVANCE_DELAY_MS = 900L
-
         fun factory(repository: QuizRepository): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

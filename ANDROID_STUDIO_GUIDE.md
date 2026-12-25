@@ -1,4 +1,4 @@
-# Android Studio 工程与维护说明（v3.6.0）
+# Android Studio 工程与维护说明（v3.6.1）
 
 Android Studio 工程位于 **`android-ui/`**，是一个 Gradle 多模块工程：
 
@@ -45,7 +45,7 @@ cd android-ui
 `syncBundledQuestionBank` 会把上级 `data/database.db` 复制为
 `app/src/main/assets/databases/question_bank.db`，不会改变数据库结构。
 
-> 当前状态备注：打包资产已是 6 个科目 / 2101 道题（`metadata.system_version=v3.5_build261222_24`），
+> 当前状态备注：打包资产已是 9 个科目 / 1380 道题（`metadata.system_version=build261223`），
 > 根目录 `data/database.db` 仍是旧的 13 科目 / 3477 道题副本。现在运行一键同步会用旧副本覆盖打包资产；
 > 如果要换入自己的新 `database.db`，请先把它放到 `data/database.db` 或直接覆盖资产。
 
@@ -67,7 +67,7 @@ cd android-ui
   `adb shell pm clear com.example.quiz`，即可恢复到新版内置题库。
 - `done`/`wrong` 按科目 id 和题目位置记录。新题库若改动科目或题目顺序，旧进度可能错位；
   发布题库变更时建议同时清除学习数据。设置页的“导入题库”会自动清除学习进度。
-- 设置页的“题库版本 v3.5_build261222_24”来自题库的 `metadata.system_version`，和 App 的 `versionName` 无关；
+- 首页的“题库版本 build261223”来自题库的 `metadata.system_version`，和 App 的 `versionName` 无关；
   如需要改题库版本，用 SQLite 工具更新 `metadata.system_version`。
 
 ## 更改版本号
@@ -79,13 +79,14 @@ defaultConfig {
     applicationId = "com.example.quiz"
     minSdk = 24
     targetSdk = 37
-    versionCode = 37       // 每次发版必须递增的整数
-    versionName = "3.7.0"  // 设置页/关于页自动显示“应用版本 3.7.0”
+    versionCode = 38       // 每次发版必须递增的整数
+    versionName = "3.7.0"  // 关于页自动显示“应用版本 3.7.0”
 }
 ```
 
-首页和设置页读取 `BuildConfig.VERSION_NAME`（`buildFeatures.buildConfig = true`），
-不需要再改 `strings.xml`；原 `app_version_short` 资源已移除。
+关于页与更新页读取 `BuildConfig.VERSION_NAME`（`buildFeatures.buildConfig = true`）；设置页不显示 App 版本，
+不需要改 `strings.xml`；原 `app_version_short` 资源已移除。首页显示的“题库版本”独立来自题库的
+`metadata.system_version`。
 
 改完后在 Android Studio 中 **Build → Build APK(s)**，或执行
 `.\gradlew.bat :app:assembleDebug`。确认包信息：
@@ -94,10 +95,26 @@ defaultConfig {
 adb shell dumpsys package com.example.quiz | Select-String "versionCode=|versionName="
 ```
 
-当前交付为 `versionCode = 36`、`versionName = "3.6.0"`。首页显示题库版本（来自题库 `metadata.system_version`），
-设置页底部/关于页显示应用版本 `3.6.0`。
+当前交付为 `versionCode = 37`、`versionName = "3.6.1"`。首页显示题库版本（来自题库 `metadata.system_version`），
+只有关于页显示应用版本 `3.6.1`（设置页不再重复显示版本）。
 
-最新版本的新增功能（多选方形框、答对自动下一题、拖拽滑动、设置页用户数据导入导出、关于页、删除题库修复）
-见 [`android-ui/README.md`](android-ui/README.md) 的“v3.6.0 修复与优化”和“验证记录”。
+最新版本的新增功能（即时下一题、相邻题拖拽预览、解析路径设置、可点击官网、GitHub Release 更新、
+多选方形框、用户数据导入导出、关于页、删除题库修复）
+见 [`android-ui/README.md`](android-ui/README.md) 的“v3.6.1 优化（当前版本）”和“v3.6.1 真机验证”。
+
+## GitHub Releases 更新发布规则
+
+App 的“设置 → 检查更新”会请求公开仓库
+`https://api.github.com/repos/1y9u1d/final-test-select-android/releases/latest`。
+要发布可被 App 发现的更新：
+
+1. 把 `android-ui/app/build.gradle.kts` 的 `versionCode` / `versionName` 同时递增（例如 38 / `3.7.0`）。
+2. 用同一 debug 或 release 签名构建 APK；GitHub Release 的 `tag_name` 用 `v3.7.0` 形式并高于关于页版本。
+3. 在 GitHub 创建一个**非 draft、非 prerelease** 的 Release，并附一个 `.apk` 资产；
+   第一个 `.apk` asset 会作为下载包（建议命名如 `quiz-3.7.0.apk`）。
+4. 新 APK 的 `versionCode` 必须大于当前安装版，包名仍为 `com.example.quiz`，否则 App 会拒绝安装。
+
+App 发现更高版本后会在后台下载到 `cacheDir/updates/` 并校验，然后自动调起系统安装器；
+Android 会要求用户在系统页允许“安装未知应用”并确认安装/开发者验证提示，App 不会也不能绕过。
 
 更完整的架构、数据层、设置页与真机验收说明见 [`android-ui/README.md`](android-ui/README.md)。

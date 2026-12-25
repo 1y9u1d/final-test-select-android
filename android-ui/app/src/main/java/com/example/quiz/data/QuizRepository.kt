@@ -1,7 +1,12 @@
 package com.example.quiz.data
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.core.content.edit
 import com.example.quiz.BuildConfig
 import com.example.quiz.core.AiAnalysisEngine
@@ -56,6 +61,8 @@ data class SettingsData(
     val serviceUrl: String,
     val model: String,
     val promptHint: String,
+    val analysisArchivePath: String,
+    val hasAnalysisStoragePermission: Boolean,
 )
 
 /**
@@ -77,6 +84,7 @@ class QuizRepository(
         get() = QuestionBankLoader(questionBankProvider.getGateway(), objectMapper)
 
     private val statisticsService = StatisticsService()
+    private val releaseClient = GitHubReleaseClient(objectMapper)
 
     fun loadBootstrap(): BootstrapData {
         val currentLoader = loader
@@ -298,7 +306,135 @@ class QuizRepository(
             serviceUrl = config.url().ifBlank { AiAnalysisEngine.DEFAULT_BASE_URL },
             model = config.model().ifBlank { AiAnalysisEngine.DEFAULT_MODEL },
             promptHint = readPromptHint(),
+            analysisArchivePath = AnalysisArchiveSettings.currentPath(appContext),
+            hasAnalysisStoragePermission = AnalysisArchiveSettings.hasWriteAccess(appContext),
         )
+    }
+
+    /** 设置 AI 解析 Markdown 的保存文件路径；默认 /sdcard/Script/analyze.md。 */
+    fun saveAnalysisArchivePath(rawInput: String): SettingsData {
+        val path = rawInput.trim()
+        if (path.isEmpty()) {
+            throw DataAccessException("解析保存路径不能为空")
+        }
+        val file = try {
+            File(path)
+        } catch (e: Exception) {
+            throw DataAccessException("解析保存路径无效：$path", e)
+        }
+        if (!file.isAbsolute) {
+            throw DataAccessException("请输入绝对路径，例如 /sdcard/Script/analyze.md")
+        }
+        if (file.name.isBlank() || file.isDirectory) {
+            throw DataAccessException("解析保存路径必须指向一个文件：$path")
+        }
+        if (!AnalysisArchiveSettings.hasWriteAccess(appContext)) {
+            throw DataAccessException("需要授予“所有文件访问权限”后才能写入：$path")
+        }
+        val parent = file.parentFile
+        if (parent == null || (!parent.exists() && !parent.mkdirs()) || !parent.isDirectory) {
+            throw DataAccessException("无法创建解析保存目录：${parent?.path ?: "(无)"}")
+        }
+        try {
+            // 提前验证该路径确实可追加，不等到用户点击“保存解析”时才发现权限/介质问题。
+            java.io.FileOutputStream(file, true).use { }
+        } catch (e: Exception) {
+            throw DataAccessException("无法写入解析保存路径：${e.message ?: path}", e)
+        }
+        AnalysisArchiveSettings.setPath(appContext, path)
+        return loadSettingsData()
+    }
+
+    fun hasAnalysisStorageAccess(): Boolean = AnalysisArchiveSettings.hasWriteAccess(appContext)
+
+    // ---------------------------------------------------------------------
+    // GitHub Releases update check
+    // ---------------------------------------------------------------------
+
+    /** 查询公开仓库的最新正式 Release；没有 Release 时返回 null。 */
+    fun fetchLatestRelease(): GitHubReleaseInfo? =
+        try {
+            releaseClient.fetchLatestRelease()
+        } catch (e: Exception) {
+            throw DataAccessException("检查更新失败：${e.message ?: e.javaClass.simpleName}", e)
+        }
+
+    /** 下载最新 Release 的 APK 到私有缓存，并校验包名与 versionCode。 */
+    fun downloadUpdateApk(
+        release: GitHubReleaseInfo,
+        onProgress: (Int?) -> Unit,
+    ): File {
+        val apkUrl = release.apkUrl
+            ?: throw DataAccessException("最新 Release 未附带 APK 安装包")
+        val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "latest" }
+        val directory = File(appContext.cacheDir, "updates")
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw DataAccessException("无法创建更新下载目录")
+        }
+        val target = File(directory, "quiz-$safeTag.apk")
+        try {
+            releaseClient.downloadApk(apkUrl, target, onProgress)
+        } catch (e: Exception) {
+            target.delete()
+            throw DataAccessException("下载更新失败：${e.message ?: e.javaClass.simpleName}", e)
+        }
+        val info = appContext.packageManager.getPackageArchiveInfo(target.absolutePath, 0)
+            ?: throw DataAccessException("更新包校验失败：不是有效 APK")
+        if (info.packageName != appContext.packageName) {
+            target.delete()
+            throw DataAccessException("更新包校验失败：应用包名不匹配")
+        }
+        val newVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+        if (newVersionCode <= BuildConfig.VERSION_CODE.toLong()) {
+            target.delete()
+            throw DataAccessException("更新包版本不高于当前版本，已拒绝安装")
+        }
+        return target
+    }
+
+    fun canRequestInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            appContext.packageManager.canRequestPackageInstalls()
+
+    /** 打开系统“安装未知应用”授权页；返回是否成功调起。 */
+    fun openInstallPermissionSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
+            appContext.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    "package:${appContext.packageName}".toUri(),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** 通过 FileProvider 把缓存中的 APK 交给系统安装器（最终安装确认由 Android 系统弹出）。 */
+    fun startUpdateInstaller(apk: File) {
+        if (!apk.isFile) throw DataAccessException("更新包不存在，请重新检查更新")
+        val uri = FileProvider.getUriForFile(
+            appContext,
+            "${appContext.packageName}.fileprovider",
+            apk,
+        )
+        try {
+            appContext.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+        } catch (e: Exception) {
+            throw DataAccessException("无法打开系统安装器：${e.message ?: e.javaClass.simpleName}", e)
+        }
     }
 
     /**
@@ -411,7 +547,8 @@ class QuizRepository(
         userDatabase.clearAllTables()
         userDatabase.miscDao().insert(MiscEntity(1, 0, "", "", ""))
         questionBankProvider.resetToBundled()
-        File(appContext.filesDir, "analysis.md").delete()
+        AnalysisArchiveSettings.file(appContext).delete()
+        AnalysisArchiveSettings.reset(appContext)
         promptOverrideFile().delete()
         clearHiddenSubjects()
     }

@@ -11,9 +11,9 @@ android {
         applicationId = "com.example.quiz"
         minSdk = 24
         targetSdk = 37
-        // 发版时只改这里：versionCode 必须递增；首页/设置页显示 v + versionName。
-        versionCode = 36
-        versionName = "3.6.0"
+        // 发版时只改这里：versionCode 必须递增；关于页/更新检查使用 versionName。
+        versionCode = 37
+        versionName = "3.6.1"
     }
 
     compileOptions {

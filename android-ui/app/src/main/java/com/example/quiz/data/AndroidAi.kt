@@ -39,10 +39,20 @@ class AndroidAiTransport : AiTransport {
     }
 }
 
-class PrivateAnalysisArchive(private val file: File) : AnalysisArchive {
+class PrivateAnalysisArchive(private val fileProvider: () -> File) : AnalysisArchive {
     override fun append(markdownBlock: String) {
-        file.parentFile?.mkdirs()
-        file.appendText(markdownBlock, Charsets.UTF_8)
+        val file = fileProvider()
+        try {
+            val parent = file.parentFile
+            if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
+                throw IOException("无法创建解析保存目录：${parent.path}")
+            }
+            file.appendText(markdownBlock, Charsets.UTF_8)
+        } catch (e: IOException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw IOException("没有文件写入权限：${file.path}，请在设置中授予文件访问权限", e)
+        }
     }
 }
 

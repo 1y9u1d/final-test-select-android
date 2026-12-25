@@ -3,6 +3,7 @@ package com.example.quiz.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,10 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.quiz.BuildConfig
 import com.example.quiz.R
@@ -41,8 +44,7 @@ import com.example.quiz.ui.theme.QuizTheme
 import com.example.quiz.ui.theme.SystemBarsEffect
 
 /**
- * 关于页：应用图标、版本号、简介、官方网站占位符与赞赏码占位符。
- * 官网站点和赞赏码图片尚未提供，先保留明确可替换的文本/边框占位。
+ * 关于页：应用图标、版本号、简介、可点击的官方网站链接与赞赏码占位框。
  */
 @Composable
 fun AboutScreen(
@@ -50,6 +52,8 @@ fun AboutScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = QuizTheme.colors
+    val uriHandler = LocalUriHandler.current
+    val website = stringResource(R.string.about_website_placeholder)
     SystemBarsEffect(
         useDarkStatusBarIcons = !colors.isDark,
         useDarkNavigationBarIcons = !colors.isDark,
@@ -138,17 +142,29 @@ fun AboutScreen(
                         color = colors.textPrimary,
                     )
                     Spacer(modifier = Modifier.height(QuizDimens.Space8))
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                runCatching { uriHandler.openUri(website) }
+                            }
                             .padding(horizontal = QuizDimens.Space12, vertical = QuizDimens.Space10),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(R.string.about_website_placeholder),
+                            text = website,
                             style = QuizTextStyles.body,
-                            color = colors.textTertiary,
+                            color = colors.primary,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = QuizIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

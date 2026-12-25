@@ -1,8 +1,14 @@
 package com.example.quiz.ui.screens
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
@@ -40,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,8 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.quiz.BuildConfig
 import com.example.quiz.R
+import com.example.quiz.data.AnalysisArchiveSettings
 import com.example.quiz.presentation.SettingsUiState
 import com.example.quiz.ui.components.GradientPillButton
 import com.example.quiz.ui.components.OutlinedPillButton
@@ -77,6 +84,9 @@ fun SettingsScreen(
     onExportUserData: (Uri) -> Unit,
     onImportUserData: (Uri) -> Unit,
     onAboutClick: () -> Unit,
+    onCheckUpdateClick: () -> Unit,
+    onSaveAnalysisArchivePath: (String) -> Unit,
+    onRefreshAnalysisStoragePermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = QuizTheme.colors
@@ -85,6 +95,11 @@ fun SettingsScreen(
     var promptHintInput by rememberSaveable(state.promptHint) { mutableStateOf(state.promptHint) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var showAnalysisPathDialog by remember { mutableStateOf(false) }
+    var analysisPathInput by rememberSaveable(state.analysisArchivePath) {
+        mutableStateOf(state.analysisArchivePath)
+    }
+    val context = LocalContext.current
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -100,6 +115,38 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) pendingImportUri = uri
+    }
+    val storageAccessLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        onRefreshAnalysisStoragePermission()
+    }
+    val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        onRefreshAnalysisStoragePermission()
+    }
+    val requestStorageAccess: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                storageAccessLauncher.launch(
+                    Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        "package:${context.packageName}".toUri(),
+                    )
+                )
+            } catch (e: ActivityNotFoundException) {
+                try {
+                    storageAccessLauncher.launch(
+                        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    )
+                } catch (ignored: ActivityNotFoundException) {
+                    // 无对应系统设置页时保留当前授权状态，用户可手动到系统设置授权。
+                }
+            }
+        } else {
+            legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
     }
 
     SystemBarsEffect(
@@ -171,11 +218,6 @@ fun SettingsScreen(
                             color = colors.textPrimary,
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.settings_bank_version, state.bankVersion),
-                        style = QuizTextStyles.caption,
-                        color = colors.textSecondary,
-                    )
                 }
                 Spacer(modifier = Modifier.height(QuizDimens.Space8))
                 Text(
@@ -312,6 +354,50 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(QuizDimens.Space20))
+            SettingsSectionTitle(stringResource(R.string.settings_analysis_section))
+            SettingsSurface {
+                Text(
+                    text = stringResource(R.string.settings_analysis_path_label),
+                    style = QuizTextStyles.caption,
+                    color = colors.textSecondary,
+                )
+                Spacer(modifier = Modifier.height(QuizDimens.Space4))
+                Text(
+                    text = state.analysisArchivePath,
+                    style = QuizTextStyles.body,
+                    color = colors.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(QuizDimens.Space8))
+                Text(
+                    text = stringResource(R.string.settings_analysis_path_hint),
+                    style = QuizTextStyles.caption,
+                    color = colors.textTertiary,
+                )
+                if (!state.hasAnalysisStoragePermission) {
+                    Spacer(modifier = Modifier.height(QuizDimens.Space8))
+                    Text(
+                        text = stringResource(R.string.settings_analysis_grant_hint),
+                        style = QuizTextStyles.caption,
+                        color = colors.wrong,
+                    )
+                    Spacer(modifier = Modifier.height(QuizDimens.Space8))
+                    OutlinedPillButton(
+                        text = stringResource(R.string.settings_analysis_grant),
+                        onClick = requestStorageAccess,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = QuizDimens.ButtonHeight,
+                    )
+                }
+                Spacer(modifier = Modifier.height(QuizDimens.Space12))
+                OutlinedPillButton(
+                    text = stringResource(R.string.settings_analysis_change_path),
+                    onClick = { showAnalysisPathDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    height = QuizDimens.ButtonHeight,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(QuizDimens.Space20))
             SettingsSectionTitle(stringResource(R.string.settings_data_section))
             SettingsSurface {
                 Row(
@@ -389,10 +475,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = stringResource(
-                                R.string.settings_about_row_desc,
-                                BuildConfig.VERSION_NAME,
-                            ),
+                            text = stringResource(R.string.settings_about_row_desc),
                             style = QuizTextStyles.caption,
                             color = colors.textSecondary,
                         )
@@ -404,18 +487,41 @@ fun SettingsScreen(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                Spacer(modifier = Modifier.height(QuizDimens.Space12))
+                HorizontalDivider(
+                    thickness = QuizDimens.DividerThickness,
+                    color = colors.divider,
+                )
+                Spacer(modifier = Modifier.height(QuizDimens.Space12))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onCheckUpdateClick)
+                        .padding(vertical = QuizDimens.Space4),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_check_update_title),
+                            style = QuizTextStyles.body,
+                            color = colors.textPrimary,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.settings_check_update_desc),
+                            style = QuizTextStyles.caption,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    Icon(
+                        imageVector = QuizIcons.Sync,
+                        contentDescription = null,
+                        tint = colors.textTertiary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.height(QuizDimens.Space24))
-            Text(
-                text = stringResource(
-                    R.string.settings_version,
-                    BuildConfig.VERSION_NAME,
-                ),
-                style = QuizTextStyles.caption,
-                color = colors.textTertiary,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 
@@ -462,6 +568,45 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingImportUri = null }) {
+                    Text(stringResource(R.string.dialog_cancel))
+                }
+            },
+        )
+    }
+
+    if (showAnalysisPathDialog) {
+        AlertDialog(
+            onDismissRequest = { showAnalysisPathDialog = false },
+            title = { Text(stringResource(R.string.settings_analysis_path_dialog_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.settings_analysis_path_dialog_hint))
+                    Spacer(modifier = Modifier.height(QuizDimens.Space12))
+                    OutlinedTextField(
+                        value = analysisPathInput,
+                        onValueChange = { analysisPathInput = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        onClick = { analysisPathInput = AnalysisArchiveSettings.DEFAULT_PATH },
+                    ) {
+                        Text(stringResource(R.string.settings_analysis_path_restore_default))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showAnalysisPathDialog = false
+                        onSaveAnalysisArchivePath(analysisPathInput)
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_analysis_path_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAnalysisPathDialog = false }) {
                     Text(stringResource(R.string.dialog_cancel))
                 }
             },

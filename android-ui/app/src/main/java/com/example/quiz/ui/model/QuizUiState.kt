@@ -70,6 +70,14 @@ data class QuizOptionUi(
     val visualState: OptionVisualState = OptionVisualState.NORMAL,
 )
 
+/** 横向拖拽时露出相邻题目的题目/选项预览（不参与作答，仅展示）。 */
+data class QuizNeighborUi(
+    val questionKind: QuestionKind,
+    val questionTitle: String,
+    val options: List<QuizOptionUi> = emptyList(),
+    val fillBlankText: String = "",
+)
+
 data class QuizBottomBarUi(
     val correctCount: Int,
     val wrongCount: Int,
@@ -124,4 +132,6 @@ data class QuizUiState(
     val isFavorite: Boolean = false,
     /** 处于“报错→重新提交答案”流程：本题显示为可作答，提交将先弹覆盖确认。 */
     val isCorrectionMode: Boolean = false,
+    val previousQuestion: QuizNeighborUi? = null,
+    val nextQuestion: QuizNeighborUi? = null,
 )

@@ -2,6 +2,7 @@ package com.example.quiz.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -30,6 +32,7 @@ import com.example.quiz.ui.components.QuizBottomBar
 import com.example.quiz.ui.components.QuizTopBar
 import com.example.quiz.ui.components.RuntimeQuizExtras
 import com.example.quiz.ui.model.QuizBottomBarLayout
+import com.example.quiz.ui.model.QuizNeighborUi
 import com.example.quiz.ui.model.QuizSessionPhase
 import com.example.quiz.ui.model.QuizUiState
 import com.example.quiz.ui.theme.QuizDimens
@@ -97,16 +100,11 @@ fun QuizScreen(
                 compact = expanded,
             )
 
-            Column(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .graphicsLayer {
-                        translationX = horizontalDrag
-                        val progress = (abs(horizontalDrag) / dragWidthPx).coerceIn(0f, 1f)
-                        alpha = 1f - progress * 0.18f
-                    }
+                    .clipToBounds()
                     .pointerInput(state.bottomBar.currentNumber) {
                         var dragAccumulated = 0f
                         detectHorizontalDragGestures(
@@ -135,66 +133,106 @@ fun QuizScreen(
                                 horizontalDrag = 0f
                             },
                         )
-                    }
-                    .padding(horizontal = horizontalPadding)
-                    .padding(
-                        top = QuizDimens.ContentTopPadding,
-                        bottom = QuizDimens.ContentBottomPadding,
-                    ),
+                    },
             ) {
-                QuestionCard(
-                    questionKind = state.questionKind,
-                    questionTitle = state.questionTitle,
-                    options = state.options,
-                    showConfirmButton = state.showConfirmButton,
-                    onOptionClick = onOptionClick,
-                    onConfirmClick = onConfirmClick,
-                    compact = expanded,
-                    optionsEnabled = state.optionsEnabled,
-                    fillBlankText = state.fillBlankText,
-                    onFillBlankChange = onFillBlankChange,
-                    fillBlankEnabled = state.phase == QuizSessionPhase.QUESTION,
-                )
-
-                if (expanded) {
-                    state.compactAnswer?.let { compactAnswer ->
-                        Spacer(modifier = Modifier.height(QuizDimens.Space16))
-                        AnswerStrip(
-                            correctLabel = compactAnswer.correctLabel,
-                            selectedLabel = compactAnswer.selectedLabel,
+                if (horizontalDrag > 0f) {
+                    state.previousQuestion?.let { previous ->
+                        QuizSwipePreviewPage(
+                            preview = previous,
+                            expanded = expanded,
+                            horizontalPadding = horizontalPadding,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationX = horizontalDrag - dragWidthPx
+                                },
+                        )
+                    }
+                }
+                if (horizontalDrag < 0f) {
+                    state.nextQuestion?.let { next ->
+                        QuizSwipePreviewPage(
+                            preview = next,
+                            expanded = expanded,
+                            horizontalPadding = horizontalPadding,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationX = dragWidthPx + horizontalDrag
+                                },
                         )
                     }
                 }
 
-                if (!expanded || runtimeMode) {
-                    state.explanation?.let { explanation ->
-                        Spacer(
-                            modifier = Modifier.height(
-                                if (runtimeMode) QuizDimens.Space20 else QuizDimens.ExplanationTopSpacing
-                            )
-                        )
-                        AnswerExplanationSection(
-                            details = explanation,
-                            onReportClick = onReportClick,
-                            onGenerateExplanationClick = onGenerateExplanationClick,
-                            showReportButton = !runtimeMode ||
-                                state.phase == QuizSessionPhase.FEEDBACK_CORRECT ||
-                                state.phase == QuizSessionPhase.FEEDBACK_WRONG,
-                            showGenerateButton = !runtimeMode ||
-                                state.phase == QuizSessionPhase.FEEDBACK_CORRECT ||
-                                state.phase == QuizSessionPhase.FEEDBACK_WRONG ||
-                                state.phase == QuizSessionPhase.RECITE_REVEALED,
-                        )
-                    }
-                }
-
-                if (runtimeMode) {
-                    RuntimeQuizExtras(
-                        state = state,
-                        onNextClick = onNextClick,
-                        onSaveAnalysisClick = onSaveAnalysisClick,
-                        onCancelCorrectionClick = onCancelCorrectionClick,
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .graphicsLayer {
+                            translationX = horizontalDrag
+                            val progress = (abs(horizontalDrag) / dragWidthPx).coerceIn(0f, 1f)
+                            alpha = 1f - progress * 0.18f
+                        }
+                        .padding(horizontal = horizontalPadding)
+                        .padding(
+                            top = QuizDimens.ContentTopPadding,
+                            bottom = QuizDimens.ContentBottomPadding,
+                        ),
+                ) {
+                    QuestionCard(
+                        questionKind = state.questionKind,
+                        questionTitle = state.questionTitle,
+                        options = state.options,
+                        showConfirmButton = state.showConfirmButton,
+                        onOptionClick = onOptionClick,
+                        onConfirmClick = onConfirmClick,
+                        compact = expanded,
+                        optionsEnabled = state.optionsEnabled,
+                        fillBlankText = state.fillBlankText,
+                        onFillBlankChange = onFillBlankChange,
+                        fillBlankEnabled = state.phase == QuizSessionPhase.QUESTION,
                     )
+
+                    if (expanded) {
+                        state.compactAnswer?.let { compactAnswer ->
+                            Spacer(modifier = Modifier.height(QuizDimens.Space16))
+                            AnswerStrip(
+                                correctLabel = compactAnswer.correctLabel,
+                                selectedLabel = compactAnswer.selectedLabel,
+                            )
+                        }
+                    }
+
+                    if (!expanded || runtimeMode) {
+                        state.explanation?.let { explanation ->
+                            Spacer(
+                                modifier = Modifier.height(
+                                    if (runtimeMode) QuizDimens.Space20 else QuizDimens.ExplanationTopSpacing
+                                )
+                            )
+                            AnswerExplanationSection(
+                                details = explanation,
+                                onReportClick = onReportClick,
+                                onGenerateExplanationClick = onGenerateExplanationClick,
+                                showReportButton = !runtimeMode ||
+                                    state.phase == QuizSessionPhase.FEEDBACK_CORRECT ||
+                                    state.phase == QuizSessionPhase.FEEDBACK_WRONG,
+                                showGenerateButton = !runtimeMode ||
+                                    state.phase == QuizSessionPhase.FEEDBACK_CORRECT ||
+                                    state.phase == QuizSessionPhase.FEEDBACK_WRONG ||
+                                    state.phase == QuizSessionPhase.RECITE_REVEALED,
+                            )
+                        }
+                    }
+
+                    if (runtimeMode) {
+                        RuntimeQuizExtras(
+                            state = state,
+                            onNextClick = onNextClick,
+                            onSaveAnalysisClick = onSaveAnalysisClick,
+                            onCancelCorrectionClick = onCancelCorrectionClick,
+                        )
+                    }
                 }
             }
 
@@ -217,6 +255,39 @@ fun QuizScreen(
             onDismiss = onDismissAnswerSheet,
             onQuestionClick = onQuestionClick,
             modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/** 横向拖拽时的邻题页面预览：只渲染题干和选项，不参与作答。 */
+@Composable
+private fun QuizSwipePreviewPage(
+    preview: QuizNeighborUi,
+    expanded: Boolean,
+    horizontalPadding: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = horizontalPadding)
+            .padding(
+                top = QuizDimens.ContentTopPadding,
+                bottom = QuizDimens.ContentBottomPadding,
+            ),
+    ) {
+        QuestionCard(
+            questionKind = preview.questionKind,
+            questionTitle = preview.questionTitle,
+            options = preview.options,
+            showConfirmButton = false,
+            onOptionClick = {},
+            onConfirmClick = {},
+            compact = expanded,
+            optionsEnabled = false,
+            fillBlankText = preview.fillBlankText,
+            onFillBlankChange = {},
+            fillBlankEnabled = false,
         )
     }
 }
